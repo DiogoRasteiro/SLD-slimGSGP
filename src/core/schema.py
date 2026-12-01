@@ -178,7 +178,7 @@ EXPERIMENT_SEEDS: Tuple[int, ...] = tuple(range(DEFAULT_SEED, DEFAULT_SEED + 6))
 # Evolutionary settings are provisional, to be confirmed after timing.
 _EVOLUTION_COMMON: Dict[str, object] = {
     "pop_size": 500,
-    "n_iter": 2000,
+    "n_iter": 500,
     "init_depth": 6,
     "tournament_size": 4,
     "fitness_function": "sigmoid_rmse",
@@ -196,27 +196,25 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
     },
     "gp": {
         # slim_v2's gp() defaults to no constants; paper 1's GP used them, as GSGP and SLIM do here.
-        "fixed": {**_EVOLUTION_COMMON, "prob_const": 0.2},
-        "grid": {},
+        "fixed": {**_EVOLUTION_COMMON, "prob_const": 0.2, "max_depth": 15},
+        "grid": {"p_xo": [0.3, 0.7]},
         "stochastic": True,
     },
     "gsgp": {
-        "fixed": {**_EVOLUTION_COMMON, "p_xo": 0.0, "ms_lower": 0.0, "ms_upper": 1.0, "reconstruct": True},
-        "grid": {},
+        "fixed": {**_EVOLUTION_COMMON, "p_xo": 0.0, "ms_lower": 0.0, "reconstruct": True},
+        "grid": {"ms_upper": [0.1, 1.0]},
         "stochastic": True,
     },
     "slim": {
         "fixed": {
             **_EVOLUTION_COMMON,
-            "slim_version": "SLIM+SIG2",
             "p_inflate": 0.7,
             "ms_lower": 0.0,
-            "ms_upper": 1.0,
             # slim_v2 requires max_depth >= init_depth + 6.
             "max_depth": 15,
             "reconstruct": True,
         },
-        "grid": {},
+        "grid": {"slim_version": ["SLIM+SIG2", "SLIM+SIG1"], "ms_upper": [0.1, 1.0]},
         "stochastic": True,
     },
 }
