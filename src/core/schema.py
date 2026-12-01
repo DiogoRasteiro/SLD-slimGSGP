@@ -195,7 +195,8 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
         "stochastic": False,
     },
     "gp": {
-        "fixed": {**_EVOLUTION_COMMON},
+        # slim_v2's gp() defaults to no constants; paper 1's GP used them, as GSGP and SLIM do here.
+        "fixed": {**_EVOLUTION_COMMON, "prob_const": 0.2},
         "grid": {},
         "stochastic": True,
     },
