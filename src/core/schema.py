@@ -237,6 +237,7 @@ LIBRARY_LOG_DIR_NAME: str = "library_log"
 METRICS_FILE_NAME: str = "metrics.csv"
 PREDICTIONS_FILE_NAME: str = "predictions.csv"
 RUN_CONFIG_FILE_NAME: str = "config.json"
+ELITE_HISTORY_FILE_NAME: str = "elite_history.csv"
 
 # Task Performance Labels: 0 best, 2 worst; -1 indicates subject not present
 LABEL_DESCRIPTION: Dict[int, str] = {

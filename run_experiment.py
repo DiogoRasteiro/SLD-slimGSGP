@@ -65,6 +65,9 @@ def main() -> None:
     parser.add_argument("--timing", action="store_true",
                         help=f"Time one fold and one seed per model on the first task, with {TIMING_N_ITER} generations "
                              "for models that have generations; writes to results/timing/.")
+    parser.add_argument("--elite-history", action="store_true",
+                        help="Also record each evolutionary run's elite at every generation (train and test "
+                             "fitness, size) in elite_history.csv, for convergence plots. Same models, slower runs.")
     parser.add_argument("--run-name", default=None, help="Output folder under results/ (default: derived from cohort, tasks, fold count and fold seed).")
     parser.add_argument("--data-dir", "-d", default=None)
     args = parser.parse_args()
@@ -107,6 +110,7 @@ def main() -> None:
         out = RESULTS_DIR / run_name
         metrics = run_cv(
             assignment, tasks, args.models, args.seeds, out, folds=args.folds, data_dir=args.data_dir,
+            elite_history=args.elite_history,
             on_result=lambda r: console.print(
                 f"task {r['task']} fold {r['fold']} {r['model']} seed {r['seed']}: "
                 f"BA {r['balanced_accuracy']:.3f} ({r['elapsed_seconds']:.1f}s)"

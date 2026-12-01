@@ -1,13 +1,17 @@
 """Every model as a scikit-learn classifier, so the pipeline can treat them alike."""
 
+import csv
 import functools
 import importlib
 import inspect
+import io
+import os
 import sys
 from pathlib import Path
 from typing import Optional, Union
 
 import numpy as np
+import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.svm import SVC
 
@@ -98,7 +102,9 @@ class EvolutionaryClassifier(ClassifierMixin, BaseEstimator):
 
         return get_strategy(self.settings["fitness_function"])
 
-    def fit(self, X, y):
+    def fit(self, X, y, X_monitor=None, y_monitor=None):
+        """Fit on (X, y). If ``X_monitor``/``y_monitor`` are given, also record the elite
+        at every generation in ``elite_history_`` (see ``_record_elite_history``)."""
         import torch
 
         fn = _library_function(self.algorithm)
@@ -106,7 +112,7 @@ class EvolutionaryClassifier(ClassifierMixin, BaseEstimator):
         log_path = str(Path(self.log_dir) / f"{self.algorithm}.csv") if self.log_dir is not None else None
         # X_test=None keeps held-out children out of evolution entirely. The library
         # writes a settings CSV even with log_level=0, so log_path redirects it.
-        self.elite_ = fn(
+        library_args = dict(
             X_train=torch.tensor(np.asarray(X), dtype=torch.float32),
             y_train=self._strategy().encode(torch.tensor(np.asarray(y), dtype=torch.float32)),
             X_test=None,
@@ -118,6 +124,10 @@ class EvolutionaryClassifier(ClassifierMixin, BaseEstimator):
             verbose=0,
             **self.settings,
         )
+        if X_monitor is None:
+            self.elite_ = fn(**library_args)
+        else:
+            self._record_elite_history(fn, library_args, X_monitor, y_monitor)
         self.classes_ = np.array([0, 1])
         self.summary_ = dict(
             nodes=int(getattr(self.elite_, nodes_attr)),
@@ -125,6 +135,45 @@ class EvolutionaryClassifier(ClassifierMixin, BaseEstimator):
             train_fitness=float(self.elite_.fitness),
         )
         return self
+
+    def _record_elite_history(self, fn, library_args, X_monitor, y_monitor) -> None:
+        """Run the library with per-generation logging on and keep this run's rows.
+
+        The monitor set is only scored: selection uses training fitness, and the
+        library reseeds at the start of every run and draws no random numbers when
+        scoring, so the elite is the same as without monitoring (only slower).
+        """
+        import torch
+
+        if self.log_dir is None:
+            raise ValueError("Recording the elite history needs log_dir (the library writes it there).")
+        log_path = library_args["log_path"]
+        already = os.path.getsize(log_path) if os.path.isfile(log_path) else 0
+        self.elite_ = fn(**{
+            **library_args,
+            "X_test": torch.tensor(np.asarray(X_monitor), dtype=torch.float32),
+            "y_test": self._strategy().encode(torch.tensor(np.asarray(y_monitor), dtype=torch.float32)),
+            "test_elite": True,
+            "log_level": 1,
+        })
+        # The library appends header-less rows; this run's are the ones after `already`.
+        with open(log_path, newline="") as f:
+            f.seek(already)
+            rows = list(csv.reader(io.StringIO(f.read())))
+        # Read from the end: at log level 1 every algorithm ends its row with
+        # generation, elite train fitness, generation time, population node total,
+        # elite test fitness, elite nodes, log level.
+        pop_size = self.resolved_params()["pop_size"]
+        self.elite_history_ = pd.DataFrame(
+            dict(
+                generation=[int(r[-7]) for r in rows],
+                train_fitness=[float(r[-6]) for r in rows],
+                test_fitness=[float(r[-3]) for r in rows],
+                elite_nodes=[int(float(r[-2])) for r in rows],
+                mean_population_nodes=[float(r[-4]) / pop_size for r in rows],
+                generation_seconds=[float(r[-5]) for r in rows],
+            )
+        )
 
     def _raw(self, X):
         import torch

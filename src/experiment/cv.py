@@ -9,6 +9,7 @@ import pandas as pd
 
 from src.core.schema import (
     DEFAULT_SEED,
+    ELITE_HISTORY_FILE_NAME,
     LIBRARY_LOG_DIR_NAME,
     METRICS_FILE_NAME,
     PREDICTIONS_FILE_NAME,
@@ -108,11 +109,15 @@ def run_cv(
     spec_overrides: Optional[Mapping[str, Mapping]] = None,
     data_dir: Optional[Union[str, Path]] = None,
     on_result: Optional[Callable[[dict], None]] = None,
+    elite_history: bool = False,
 ) -> pd.DataFrame:
     """Run every (task, outer fold, model, seed) not yet in ``out_dir``; return all metrics.
 
     Models whose spec is not stochastic run once per fold, always under ``DEFAULT_SEED``.
     ``spec_overrides`` maps a model name to changes of its spec (see ``effective_spec``).
+    With ``elite_history``, models that have generations also write their elite's
+    train and test fitness at every generation to ``elite_history.csv``. The evolved
+    models are the same; only ``elapsed_seconds`` grows.
     """
     cohort = assignment.cohort
     unknown = set(tasks) - set(assignment.tasks)
@@ -127,6 +132,7 @@ def run_cv(
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     metrics_path, preds_path = out / METRICS_FILE_NAME, out / PREDICTIONS_FILE_NAME
+    history_path = out / ELITE_HISTORY_FILE_NAME
     overrides = spec_overrides or {}
     specs = {m: effective_spec(m, overrides.get(m)) for m in models}
     # Building each estimator fails on bad settings before any training.
@@ -150,11 +156,12 @@ def run_cv(
                 for m, e in estimators.items()
             },
         ),
-        dict(environment(), seeds=list(seeds), folds=fold_ids),
+        dict(environment(), seeds=list(seeds), folds=fold_ids, **({"elite_history": True} if elite_history else {})),
     )
     config_path.write_text(json.dumps(config, indent=2))
     done = _done_keys(metrics_path)
     _drop_orphan_predictions(preds_path, done)
+    _drop_orphan_predictions(history_path, done)
 
     for task, df in data.items():
         fold_of = df["Id"].map(assignment.folds)
@@ -171,7 +178,9 @@ def run_cv(
                     y_pred, y_score, info = fit_predict(
                         model, specs[model], X[~test], y[~test], X[test], seed,
                         log_dir=out / LIBRARY_LOG_DIR_NAME,
+                        y_test=y[test], elite_history=elite_history,
                     )
+                    history = info.pop("elite_history", None)
                     if "best_params" in info:
                         info["best_params"] = json.dumps(info["best_params"], default=str)
                     # Whatever the model reports (tree size, inner score, ...) becomes a column;
@@ -193,6 +202,13 @@ def run_cv(
                             )
                         ),
                     )
+                    if history is not None:
+                        _append(
+                            history_path,
+                            history.assign(cohort=cohort, task=task, model=model, fold=fold, seed=seed)[
+                                ["cohort", *RUN_KEY, *history.columns]
+                            ],
+                        )
                     # Metrics last: a metrics row is what marks the run as done on resume.
                     _append(metrics_path, pd.DataFrame([row]))
                     if on_result:

@@ -17,6 +17,7 @@ from sklearn.svm import SVC
 from src.core.schema import (
     BINARY_TARGET_COLUMN,
     DEFAULT_SEED,
+    ELITE_HISTORY_FILE_NAME as HISTORY_FILE,
     KINEMATIC_FEATURES,
     METRICS_FILE_NAME as METRICS_FILE,
     PREDICTIONS_FILE_NAME as PREDICTIONS_FILE,
@@ -290,6 +291,39 @@ def test_orphan_predictions_dropped_on_resume(assignment, tmp_path):
     pd.concat([preds, orphan]).to_csv(tmp_path / PREDICTIONS_FILE, index=False)
     run_cv(assignment, (3,), ["svm"], [DEFAULT_SEED], tmp_path, folds=[0], spec_overrides=overrides)
     assert set(pd.read_csv(tmp_path / PREDICTIONS_FILE)["fold"]) == {0}
+
+
+# One tuned and one untuned evolutionary model, so both refit paths are covered.
+HISTORY_OVERRIDES = {
+    "svm": {"grid": {"C": [1.0, 10.0]}},
+    "gp": {"fixed": TINY, "grid": {"p_xo": [0.3, 0.7]}},
+    "slim": {"fixed": TINY},
+}
+
+
+def test_elite_history_leaves_results_unchanged(assignment, tmp_path):
+    runs = {}
+    for flag in (False, True):
+        out = tmp_path / str(flag)
+        run_cv(assignment, (3,), list(HISTORY_OVERRIDES), [DEFAULT_SEED], out, folds=[0],
+               spec_overrides=HISTORY_OVERRIDES, elite_history=flag)
+        runs[flag] = (pd.read_csv(out / METRICS_FILE).drop(columns="elapsed_seconds"),
+                      pd.read_csv(out / PREDICTIONS_FILE))
+    assert runs[True][0].equals(runs[False][0])
+    assert runs[True][1].equals(runs[False][1])
+    assert not (tmp_path / "False" / HISTORY_FILE).exists()
+
+
+def test_elite_history_has_every_generation(assignment, tmp_path):
+    metrics = run_cv(assignment, (3,), list(HISTORY_OVERRIDES), [DEFAULT_SEED], tmp_path, folds=[0],
+                     spec_overrides=HISTORY_OVERRIDES, elite_history=True)
+    history = pd.read_csv(tmp_path / HISTORY_FILE)
+    assert set(history["model"]) == {"gp", "slim"}
+    assert (history.groupby("model").size() == TINY["n_iter"] + 1).all()
+    assert history["test_fitness"].notna().all()
+    last = history[history["generation"].eq(TINY["n_iter"])].merge(metrics, on=["task", "model", "fold", "seed"])
+    assert np.allclose(last["train_fitness_x"], last["train_fitness_y"])
+    assert (last["elite_nodes"] == last["nodes"]).all()
 
 
 def test_reserved_settings_rejected(small_split):
