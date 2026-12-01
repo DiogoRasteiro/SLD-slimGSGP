@@ -24,6 +24,8 @@ var/
 .installed.cfg
 *.egg'
 venv
+conda-env/
+requirements-tested.txt
 wandb
 
 # PyInstaller
