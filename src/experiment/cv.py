@@ -79,6 +79,11 @@ def _merge_config(path: Path, current: dict, invocation: dict) -> dict:
         return dict(current, invocations=[invocation])
     saved = json.loads(path.read_text())
     refuse = lambda what: ValueError(f"{path.parent.name} was run with {what}. Use a new --run-name.")
+    return dict(_combine_configs(saved, current, refuse), invocations=[*saved["invocations"], invocation])
+
+
+def _combine_configs(saved: dict, current: dict, refuse: Callable[[str], Exception]) -> dict:
+    """One config covering both, if they share folds, data and settings; else raise ``refuse(...)``."""
     for key in ("cohort", "fold_tasks", "n_folds", "fold_seed", "folds_fingerprint"):
         if saved.get(key) != current[key]:
             raise refuse(f"{key}={saved.get(key)}, not {current[key]}")
@@ -95,8 +100,43 @@ def _merge_config(path: Path, current: dict, invocation: dict) -> dict:
         data_fingerprints={**saved["data_fingerprints"], **current["data_fingerprints"]},
         models={**saved["models"], **current["models"]},
         resolved_params={**saved["resolved_params"], **current["resolved_params"]},
-        invocations=[*saved["invocations"], invocation],
     )
+
+
+def merge_runs(part_dirs: Sequence[Union[str, Path]], out_dir: Union[str, Path]) -> pd.DataFrame:
+    """Combine the folders of a run split into parts (e.g. one SLURM job per task and model).
+
+    Parts must share folds and data, and a model run in several parts must have the
+    same settings in each; the same checks as resuming. Overwrites the merged files in
+    ``out_dir``, so merging again after more parts finish picks them up. Returns the
+    merged metrics.
+    """
+    parts = [Path(p) for p in part_dirs]
+    if not parts:
+        raise ValueError("No parts to merge.")
+    missing = [p.name for p in parts if not (p / RUN_CONFIG_FILE_NAME).is_file()]
+    if missing:
+        raise ValueError(f"Parts with no {RUN_CONFIG_FILE_NAME} (never started?): {missing}")
+    configs = [json.loads((p / RUN_CONFIG_FILE_NAME).read_text()) for p in parts]
+    merged = configs[0]
+    for part, config in zip(parts[1:], configs[1:]):
+        refuse = lambda what, name=part.name: ValueError(f"Part {name} was run with {what}; can't merge it.")
+        merged = _combine_configs(merged, config, refuse)
+    merged["invocations"] = [inv for c in configs for inv in c["invocations"]]
+    merged["merged_from"] = [p.name for p in parts]
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for name in (METRICS_FILE_NAME, PREDICTIONS_FILE_NAME, ELITE_HISTORY_FILE_NAME):
+        frames = [pd.read_csv(p / name) for p in parts if (p / name).is_file()]
+        if not frames:
+            continue
+        frame = pd.concat(frames, ignore_index=True)
+        if name == METRICS_FILE_NAME and frame.duplicated(RUN_KEY).any():
+            raise ValueError("The same (task, model, fold, seed) run is in more than one part.")
+        _write_csv(out / name, frame)
+    (out / RUN_CONFIG_FILE_NAME).write_text(json.dumps(merged, indent=2))
+    return pd.read_csv(out / METRICS_FILE_NAME) if (out / METRICS_FILE_NAME).is_file() else pd.DataFrame()
 
 
 def run_cv(

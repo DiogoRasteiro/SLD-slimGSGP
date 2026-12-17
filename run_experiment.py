@@ -21,10 +21,11 @@ from src.core.schema import (
     EXPERIMENT_SEEDS,
     MODEL_SPECS,
     RESULTS_DIR_NAME,
+    SPLIT_PARTS_DIR_NAME,
     TIMING_DIR_NAME,
     TIMING_N_ITER,
 )
-from src.experiment.cv import run_cv, summarize
+from src.experiment.cv import merge_runs, run_cv, summarize
 from src.experiment.dataset import load_binary_task
 from src.experiment.folds import build_folds, default_folds_path, fold_balance, load_folds, save_folds
 
@@ -53,8 +54,10 @@ def _cleaning_table(cohort, tasks, data_dir):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cohort", "-c", default=DEFAULT_EXPERIMENT_COHORT)
-    parser.add_argument("--task", "-t", type=int, nargs="+", required=True,
+    parser.add_argument("--task", "-t", type=int, nargs="+",
                         help="Task IDs; the folds are built for (and only valid with) exactly this set.")
+    parser.add_argument("--run-tasks", type=int, nargs="+", default=None,
+                        help="Run only these tasks (a subset of --task), still with the folds built for --task.")
     parser.add_argument("--models", "-m", nargs="+", default=list(EXPERIMENT_MODELS), choices=EXPERIMENT_MODELS)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(EXPERIMENT_SEEDS))
     parser.add_argument("--folds", type=int, nargs="+", default=None, help="Subset of outer folds to run.")
@@ -69,8 +72,29 @@ def main() -> None:
                         help="Also record each evolutionary run's elite at every generation (train and test "
                              "fitness, size) in elite_history.csv, for convergence plots. Same models, slower runs.")
     parser.add_argument("--run-name", default=None, help="Output folder under results/ (default: derived from cohort, tasks, fold count and fold seed).")
+    parser.add_argument("--merge-parts", action="store_true",
+                        help=f"Combine results/<run-name>/{SPLIT_PARTS_DIR_NAME}/* (a run split into parts, "
+                             "e.g. by slurm/submit_split.sh) into results/<run-name>, then stop.")
     parser.add_argument("--data-dir", "-d", default=None)
     args = parser.parse_args()
+
+    if args.merge_parts:
+        if not args.run_name:
+            parser.error("--merge-parts needs --run-name.")
+        out = RESULTS_DIR / args.run_name
+        parts = sorted(p for p in (out / SPLIT_PARTS_DIR_NAME).glob("*") if p.is_dir())
+        try:
+            metrics = merge_runs(parts, out)
+        except ValueError as e:
+            console.print(f"[red]Error:[/red] {e}")
+            sys.exit(1)
+        console.print(f"Merged {len(parts)} parts into results/{args.run_name}")
+        if not metrics.empty:
+            console.print(_table(metrics.groupby(["task", "model"]).size().reset_index(name="runs"), "Runs per task and model"))
+            console.print(_table(summarize(metrics), f"Summary ({args.run_name})"))
+        return
+    if not args.task:
+        parser.error("--task is required.")
 
     tasks = sorted(set(args.task))
     folds_path = default_folds_path(RESULTS_DIR, args.cohort, tasks, args.n_folds)
@@ -109,7 +133,7 @@ def main() -> None:
         run_name = args.run_name or assignment.run_stem
         out = RESULTS_DIR / run_name
         metrics = run_cv(
-            assignment, tasks, args.models, args.seeds, out, folds=args.folds, data_dir=args.data_dir,
+            assignment, sorted(set(args.run_tasks)) if args.run_tasks else tasks, args.models, args.seeds, out, folds=args.folds, data_dir=args.data_dir,
             elite_history=args.elite_history,
             on_result=lambda r: console.print(
                 f"task {r['task']} fold {r['fold']} {r['model']} seed {r['seed']}: "

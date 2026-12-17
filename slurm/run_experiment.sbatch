@@ -25,5 +25,19 @@ conda activate ./conda-env
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export PYTHONIOENCODING=utf-8
+# Results and logs hold children's IDs and predictions; the server is shared.
+umask 077
+
+# As an element of the job array submitted by slurm/submit_split.sh: run only this
+# element's (task, model) into its own part folder, with the folds of all the run's tasks.
+if [ -n "${SLURM_ARRAY_TASK_ID:-}" ] && [ -n "${SPLIT_PAIRS:-}" ]; then
+    read -ra pairs <<< "$SPLIT_PAIRS"
+    pair=${pairs[$SLURM_ARRAY_TASK_ID]}
+    task=${pair%%:*}
+    model=${pair##*:}
+    # shellcheck disable=SC2086  # SPLIT_TASKS is a space-separated list of task IDs
+    set -- --task $SPLIT_TASKS --run-tasks "$task" --models "$model" \
+        --run-name "$SPLIT_RUN_NAME/parts/task${task}_$model" "$@"
+fi
 
 srun python run_experiment.py "$@"

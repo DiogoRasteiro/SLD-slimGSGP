@@ -147,6 +147,20 @@ python run_experiment.py --task 3 6 9                    # full run: all folds, 
 python run_experiment.py --task 3 6 9 --models svm gp --seeds 42 43 --folds 0 1
 ```
 
+A run can also be split into parts, e.g. one SLURM job per task and model, and merged afterwards.
+`--run-tasks` runs a subset of the tasks with the folds built for all of `--task`;
+`--merge-parts` combines `results/<run>/parts/*` into `results/<run>/`, refusing parts run on
+other folds, other data or other settings of the same model:
+
+```bash
+python run_experiment.py --task 3 6 9 --run-tasks 3 --models slim --run-name final/parts/task3_slim
+python run_experiment.py --run-name final --merge-parts
+bash slurm/submit_split.sh --run-name final --tasks "3 6 9" --models "gp gsgp slim svm" --time 24:00:00
+```
+
+`slurm/submit_split.sh` does this on a SLURM server: one job-array element per (task, model),
+at most 8 running at once (`--max-parallel`), and a merge job that runs once every element has ended.
+
 `--cohort` defaults to `1year`. `--task` is required and doesn't accept `all`, unlike `main.py`: the
 folds are balanced on exactly the tasks given, so a fold file is only valid for that task set. Outputs go to `results/`
 (gitignored, since they list subject IDs):

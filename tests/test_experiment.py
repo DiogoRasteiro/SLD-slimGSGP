@@ -24,7 +24,7 @@ from src.core.schema import (
     RUN_CONFIG_FILE_NAME as CONFIG_FILE,
 )
 from src.data.loader import get_available_tasks
-from src.experiment.cv import run_cv, summarize
+from src.experiment.cv import merge_runs, run_cv, summarize
 from src.experiment.dataset import features_and_target, load_binary_task
 from src.experiment.folds import build_folds, fold_balance, load_folds, save_folds
 from src.experiment.estimators import EvolutionaryClassifier
@@ -383,3 +383,49 @@ def test_shuffled_labels_score_at_chance(assignment):
             scores.append(binary_metrics(y_shuffled[test], pred)["balanced_accuracy"])
     # 15 runs on ~28 test children each: chance-level noise of the mean is about +-0.03.
     assert abs(np.mean(scores) - 0.5) < 0.08
+
+
+RUN_KEY = ["task", "model", "fold", "seed"]
+
+
+def _run_parts(assignment, root, tasks, models, overrides):
+    parts = []
+    for task in tasks:
+        for model in models:
+            out = root / "parts" / f"task{task}_{model}"
+            run_cv(assignment, (task,), [model], [DEFAULT_SEED], out, folds=[0], spec_overrides=overrides)
+            parts.append(out)
+    return parts
+
+
+def test_split_parts_merge_to_the_single_run(assignment, tmp_path):
+    tasks, models = (3, 6), ["svm", "gp"]
+    single = run_cv(assignment, tasks, models, [DEFAULT_SEED], tmp_path / "single", folds=[0], spec_overrides=FAST)
+    merged = merge_runs(_run_parts(assignment, tmp_path / "split", tasks, models, FAST), tmp_path / "split")
+
+    def runs(df):
+        return df.drop(columns="elapsed_seconds").sort_values(RUN_KEY).reset_index(drop=True)
+
+    pd.testing.assert_frame_equal(runs(merged), runs(single), check_like=True)
+    by_child = RUN_KEY + ["Id"]
+    pd.testing.assert_frame_equal(
+        pd.read_csv(tmp_path / "split" / PREDICTIONS_FILE).sort_values(by_child).reset_index(drop=True),
+        pd.read_csv(tmp_path / "single" / PREDICTIONS_FILE).sort_values(by_child).reset_index(drop=True),
+        check_like=True,
+    )
+    config = json.loads((tmp_path / "split" / CONFIG_FILE).read_text())
+    assert config["tasks"] == list(tasks) and set(config["models"]) == set(models)
+    assert len(config["invocations"]) == len(tasks) * len(models)
+
+
+def test_merge_refuses_parts_with_different_settings(assignment, tmp_path):
+    parts = _run_parts(assignment, tmp_path, (3,), ["gp"], {"gp": {"fixed": TINY}})
+    parts += _run_parts(assignment, tmp_path, (6,), ["gp"], {"gp": {"fixed": {**TINY, "n_iter": 3}}})
+    with pytest.raises(ValueError, match="can't merge"):
+        merge_runs(parts, tmp_path)
+
+
+def test_merge_refuses_the_same_run_twice(assignment, tmp_path):
+    part = _run_parts(assignment, tmp_path, (3,), ["svm"], FAST)[0]
+    with pytest.raises(ValueError, match="more than one part"):
+        merge_runs([part, part], tmp_path / "merged")
