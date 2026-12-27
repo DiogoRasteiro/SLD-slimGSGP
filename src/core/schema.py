@@ -169,8 +169,8 @@ CV_OUTER_FOLDS: int = 5
 CV_INNER_FOLDS: int = 3
 # Fold assignment is chosen among these seeds by class balance only, never by model results.
 CV_FOLD_SEED_CANDIDATES: Tuple[int, ...] = tuple(range(DEFAULT_SEED, DEFAULT_SEED + 20))
-# Seeds for every stochastic model (6 for now; 6 or 10 to be decided after timing).
-EXPERIMENT_SEEDS: Tuple[int, ...] = tuple(range(DEFAULT_SEED, DEFAULT_SEED + 6))
+# Seeds for every stochastic model.
+EXPERIMENT_SEEDS: Tuple[int, ...] = tuple(range(DEFAULT_SEED, DEFAULT_SEED + 10))
 # Every model goes through the same per-fold pipeline. Each entry only decides:
 #   fixed      - settings always used
 #   grid       - settings tuned by inner CV on the training fold ({} = no tuning)
@@ -208,13 +208,14 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
     "slim": {
         "fixed": {
             **_EVOLUTION_COMMON,
+            "n_iter": 1000,
             "p_inflate": 0.7,
             "ms_lower": 0.0,
             # slim_v2 requires max_depth >= init_depth + 6.
-            "max_depth": 15,
+            "max_depth": 100,
             "reconstruct": True,
         },
-        "grid": {"slim_version": ["SLIM+SIG2", "SLIM+SIG1"], "ms_upper": [0.1, 1.0]},
+        "grid": {"slim_version": ["SLIM+SIG1", "SLIM+SIG2", "SLIM+ABS"], "ms_upper": [0.5, 1.0, 2.0]},
         "stochastic": True,
     },
 }
