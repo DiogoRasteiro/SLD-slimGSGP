@@ -128,7 +128,7 @@ One binary classifier per task (labels {0, 1} → 0, 2 → 1), evaluated with 5-
 by child. The folds are fixed in advance and shared by the chosen tasks. Only the 30 kinematic
 features are used. Yeo–Johnson + standardization is fitted on each training fold.
 
-Every model (`svm`, `gp`, `gsgp`, `slim`) goes through the same per-fold step. Each one is an
+Every model (`svm`, `gp`, `gsgp`, `slim`, and the variants below) goes through the same per-fold step. Each one is an
 entry in `MODEL_SPECS` (`src/core/schema.py`) with three fields:
 
 - `fixed`: settings always used.
@@ -139,11 +139,14 @@ Deciding which model is tuned, or which settings it gets, is a config change onl
 models are wrapped as scikit-learn classifiers (`src/experiment/estimators.py`), trained with
 `sigmoid_rmse`, and their raw output ≥ 0 → class 1.
 
+Two class-weighted variants run only when named in `--models`: `slim-margin` (SLIM trained with the
+class-balanced margin loss and adaptive inflate) and `svm-balanced` (SVM with `class_weight="balanced"`).
+
 ```bash
 python run_experiment.py --task 3 6 9 --build-folds      # build + save folds for exactly these tasks
 python run_experiment.py --task 3 6 9 --check-folds      # re-check the saved folds' positive rates
 python run_experiment.py --task 3 6 9 --timing           # one fold x one seed per model, 100 generations, to budget runs
-python run_experiment.py --task 3 6 9                    # full run: all folds, models, seeds
+python run_experiment.py --task 3 6 9                    # full run: all folds and seeds, the four main models
 python run_experiment.py --task 3 6 9 --models svm gp --seeds 42 43 --folds 0 1
 ```
 

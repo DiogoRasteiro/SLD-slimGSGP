@@ -218,8 +218,35 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
         "grid": {"slim_version": ["SLIM+SIG1", "SLIM+SIG2", "SLIM+ABS"], "ms_upper": [0.5, 1.0, 2.0]},
         "stochastic": True,
     },
+    # Class-weighted variants, run separately from the main comparison above.
+    "slim-margin": {
+        "fixed": {
+            **_EVOLUTION_COMMON,
+            "fitness_function": "margin",
+            "balanced": True,
+            # Computes each inflate step exactly, so there is no ms_upper to tune.
+            "use_adaptive_inflate": True,
+            "p_inflate": 0.7,
+            "max_depth": 100,
+            "reconstruct": True,
+        },
+        "grid": {"slim_version": ["SLIM+SIG1", "SLIM+SIG2", "SLIM+ABS"], "lam": [0.001, 0.01, 0.1]},
+        "stochastic": True,
+    },
+    "svm-balanced": {
+        "fixed": {"class_weight": "balanced"},
+        "grid": {
+            "C": [0.5, 1.0, 5.0, 10.0, 50.0, 100.0],
+            "gamma": ["scale", 0.005, 0.01, 0.05],
+        },
+        "stochastic": False,
+    },
 }
+# Variant -> the model it is a differently configured version of.
+MODEL_VARIANTS: Dict[str, str] = {"slim-margin": "slim", "svm-balanced": "svm"}
 EXPERIMENT_MODELS: Tuple[str, ...] = tuple(MODEL_SPECS)
+# What runs when no models are named; variants only run when asked for.
+DEFAULT_MODELS: Tuple[str, ...] = tuple(m for m in MODEL_SPECS if m not in MODEL_VARIANTS)
 TUNING_SCORING: str = "balanced_accuracy"
 # GSGP's predict() recurses once per mutation in a tree's history; Python's default
 # limit (1000) fails between 1,500 and 2,000 generations. Raised only while predicting.

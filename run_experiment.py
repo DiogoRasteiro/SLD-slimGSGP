@@ -17,6 +17,7 @@ from rich.table import Table
 from src.core.schema import (
     CV_OUTER_FOLDS,
     DEFAULT_EXPERIMENT_COHORT,
+    DEFAULT_MODELS,
     EXPERIMENT_MODELS,
     EXPERIMENT_SEEDS,
     MODEL_SPECS,
@@ -58,7 +59,7 @@ def main() -> None:
                         help="Task IDs; the folds are built for (and only valid with) exactly this set.")
     parser.add_argument("--run-tasks", type=int, nargs="+", default=None,
                         help="Run only these tasks (a subset of --task), still with the folds built for --task.")
-    parser.add_argument("--models", "-m", nargs="+", default=list(EXPERIMENT_MODELS), choices=EXPERIMENT_MODELS)
+    parser.add_argument("--models", "-m", nargs="+", default=list(DEFAULT_MODELS), choices=EXPERIMENT_MODELS)
     parser.add_argument("--seeds", type=int, nargs="+", default=list(EXPERIMENT_SEEDS))
     parser.add_argument("--folds", type=int, nargs="+", default=None, help="Subset of outer folds to run.")
     parser.add_argument("--n-folds", type=int, default=CV_OUTER_FOLDS)

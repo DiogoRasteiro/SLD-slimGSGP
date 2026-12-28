@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.svm import SVC
 
-from src.core.schema import DEFAULT_SEED, PREDICT_RECURSION_LIMIT
+from src.core.schema import DEFAULT_SEED, MODEL_VARIANTS, PREDICT_RECURSION_LIMIT
 
 # algorithm -> (module, function, attribute holding the elite's node count)
 _LIBRARY = {
@@ -199,8 +199,9 @@ class EvolutionaryClassifier(ClassifierMixin, BaseEstimator):
 
 def build_estimator(name: str) -> BaseEstimator:
     """The only place that maps a model name to an estimator."""
-    if name == "svm":
+    base = MODEL_VARIANTS.get(name, name)
+    if base == "svm":
         return SVC()
-    if name in _LIBRARY:
-        return EvolutionaryClassifier(algorithm=name)
+    if base in _LIBRARY:
+        return EvolutionaryClassifier(algorithm=base)
     raise ValueError(f"Unknown model '{name}'.")

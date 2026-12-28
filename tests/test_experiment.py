@@ -16,6 +16,7 @@ from sklearn.svm import SVC
 
 from src.core.schema import (
     BINARY_TARGET_COLUMN,
+    DEFAULT_MODELS,
     DEFAULT_SEED,
     ELITE_HISTORY_FILE_NAME as HISTORY_FILE,
     KINEMATIC_FEATURES,
@@ -343,7 +344,7 @@ def test_bad_spec_fails_before_any_training(assignment, tmp_path, bad):
     assert not (tmp_path / METRICS_FILE).exists()
 
 
-@pytest.mark.parametrize("model", ["gp", "gsgp", "slim"])
+@pytest.mark.parametrize("model", ["gp", "gsgp", "slim", "slim-margin"])
 def test_same_seed_gives_identical_run(model, small_split, tmp_path):
     # Every repeated-seed result assumes "seed = run"; this checks slim_v2 is deterministic given the seed.
     X_tr, y_tr, X_te = small_split
@@ -353,6 +354,23 @@ def test_same_seed_gives_identical_run(model, small_split, tmp_path):
     assert np.array_equal(first[0], second[0])
     assert np.array_equal(first[1], second[1])
     assert first[2]["nodes"] == second[2]["nodes"]
+
+
+def test_variants_run_beside_their_base_model(assignment, tmp_path):
+    assert DEFAULT_MODELS == ("svm", "gp", "gsgp", "slim")  # variants run only when named
+    overrides = {
+        "svm": {"grid": {}}, "svm-balanced": {"grid": {}}, "slim": {"fixed": TINY},
+        "slim-margin": {"fixed": TINY, "grid": {"slim_version": ["SLIM+SIG1", "SLIM+ABS"], "lam": [0.001, 0.1]}},
+    }
+    metrics = run_cv(assignment, (3,), list(overrides), [DEFAULT_SEED], tmp_path, folds=[0], spec_overrides=overrides)
+    assert set(metrics["model"]) == set(overrides)
+    best = json.loads(metrics.set_index("model").loc["slim-margin", "best_params"])
+    assert set(best) == {"slim_version", "lam"}
+    used = json.loads((tmp_path / CONFIG_FILE).read_text())["resolved_params"]
+    assert used["svm"]["class_weight"] is None and used["svm-balanced"]["class_weight"] == "balanced"
+    assert used["slim"]["fitness_function"] == "sigmoid_rmse" and not used["slim"]["balanced"]
+    margin = used["slim-margin"]
+    assert margin["fitness_function"] == "margin" and margin["balanced"] and margin["use_adaptive_inflate"]
 
 
 def test_gsgp_predicts_after_2000_generations(small_split, tmp_path):
