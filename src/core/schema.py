@@ -201,8 +201,8 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
         "stochastic": True,
     },
     "gsgp": {
-        "fixed": {**_EVOLUTION_COMMON, "p_xo": 0.0, "ms_lower": 0.0, "reconstruct": True},
-        "grid": {"ms_upper": [0.1, 1.0]},
+        "fixed": {**_EVOLUTION_COMMON, "n_iter": 1000, "p_xo": 0.0, "ms_lower": 0.0, "reconstruct": True},
+        "grid": {"ms_upper": [0.05, 0.1, 0.25, 0.5]},
         "stochastic": True,
     },
     "slim": {
