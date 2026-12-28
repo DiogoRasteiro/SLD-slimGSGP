@@ -187,8 +187,8 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
     "svm": {
         "fixed": {},
         "grid": {
-            "C": [0.1, 1.0, 10.0, 100.0],
-            "gamma": ["scale", 0.01, 0.1],
+            "C": [0.5, 1.0, 5.0, 10.0, 50.0, 100.0],
+            "gamma": ["scale", 0.005, 0.01, 0.05],
             # No class_weight: the evolutionary models have no class weighting either,
             # so every model sees the labels as they are.
         },
@@ -196,8 +196,8 @@ MODEL_SPECS: Dict[str, Dict[str, object]] = {
     },
     "gp": {
         # slim_v2's gp() defaults to no constants; paper 1's GP used them, as GSGP and SLIM do here.
-        "fixed": {**_EVOLUTION_COMMON, "prob_const": 0.2, "max_depth": 15},
-        "grid": {"p_xo": [0.3, 0.7]},
+        "fixed": {**_EVOLUTION_COMMON, "prob_const": 0.2, "max_depth": 15, "p_xo": 0.7},
+        "grid": {},
         "stochastic": True,
     },
     "gsgp": {
